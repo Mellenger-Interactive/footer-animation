@@ -830,6 +830,14 @@ export function MellengerFooterAnimation(containerId: string) {
       image:
         "https://mellenger-interactive.github.io/footer-animation/images/philippe.webp",
     },
+      {
+    image:
+      "https://mellenger-interactive.github.io/footer-animation/images/hannah.webp",
+  },
+  {
+    image:
+      "https://mellenger-interactive.github.io/footer-animation/images/jake.webp",
+  },
   ];
 
   const initialBox = createBody(

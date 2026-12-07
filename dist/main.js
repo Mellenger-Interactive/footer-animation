@@ -12760,6 +12760,10 @@ function MellengerFooterAnimation(containerId) {
     image: "https://mellenger-interactive.github.io/footer-animation/images/megan.webp"
   }, {
     image: "https://mellenger-interactive.github.io/footer-animation/images/philippe.webp"
+  }, {
+    image: "https://mellenger-interactive.github.io/footer-animation/images/hannah.webp"
+  }, {
+    image: "https://mellenger-interactive.github.io/footer-animation/images/jake.webp"
   }];
   var initialBox = createBody(true, octoboiImage, canvasWidth > 768 ? canvasWidth * 0.8 : canvasWidth * 0.8, -250, "medsq", "paleSkyBlue", null, 1, 0, 0.6, 0.6);
   var shuffleArray = function shuffleArray(array) {
