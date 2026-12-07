@@ -12064,7 +12064,10 @@ const polyDecomp = /*#__PURE__*/_mergeNamespaces({
 var handleCanvasResize = function handleCanvasResize(render, engine, containerId, animationFunction) {
   var resizeTimeout = null;
   var canvasInitialized = false;
+  var lastWidth = window.innerWidth;
   window.addEventListener("resize", function () {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
     if (resizeTimeout) {
       clearTimeout(resizeTimeout);
     }
@@ -12886,16 +12889,22 @@ function MellengerFooterAnimation(containerId) {
   });
   window.addEventListener("blur", releaseDrag);
   render.canvas.addEventListener("mouseleave", releaseDrag);
-  window.addEventListener("scroll", function () {
-    var scrollTop = window.scrollY;
-    var documentHeight = document.body.scrollHeight;
-    var windowHeight = window.innerHeight;
-    if (scrollTop + windowHeight >= documentHeight - 50) {
+
+  // Turn gravity on once at least half the footer is on screen.
+  // Checked straight away, on scroll, and when the page comes back via the Back button.
+  var footerEl = document.getElementById(containerId);
+  var checkGravity = function checkGravity() {
+    var r = footerEl.getBoundingClientRect();
+    var visible = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if (visible >= Math.min(r.height, window.innerHeight) * 0.5) {
       engine.world.gravity.y = 1;
     }
-  }, {
+  };
+  window.addEventListener("scroll", checkGravity, {
     passive: true
   });
+  window.addEventListener("pageshow", checkGravity);
+  checkGravity();
 
   // Let go of a button as soon as the pointer moves onto the Mellenger letters,
   // so it can't be forced into them

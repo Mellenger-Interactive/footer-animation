@@ -998,19 +998,19 @@ export function MellengerFooterAnimation(containerId: string) {
   window.addEventListener("blur", releaseDrag);
   render.canvas.addEventListener("mouseleave", releaseDrag);
 
-  window.addEventListener(
-    "scroll",
-    () => {
-      const scrollTop = window.scrollY;
-      const documentHeight = document.body.scrollHeight;
-      const windowHeight = window.innerHeight;
-
-      if (scrollTop + windowHeight >= documentHeight - 50) {
-        engine.world.gravity.y = 1;
-      }
-    },
-    { passive: true }
-  );
+  // Turn gravity on once at least half the footer is on screen.
+  // Checked straight away, on scroll, and when the page comes back via the Back button.
+  const footerEl = document.getElementById(containerId) as HTMLElement;
+  const checkGravity = () => {
+    const r = footerEl.getBoundingClientRect();
+    const visible = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if (visible >= Math.min(r.height, window.innerHeight) * 0.5) {
+      engine.world.gravity.y = 1;
+    }
+  };
+  window.addEventListener("scroll", checkGravity, { passive: true });
+  window.addEventListener("pageshow", checkGravity);
+  checkGravity();
 
   // Let go of a button as soon as the pointer moves onto the Mellenger letters,
   // so it can't be forced into them

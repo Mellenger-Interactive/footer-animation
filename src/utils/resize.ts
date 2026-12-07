@@ -13,8 +13,12 @@ export const handleCanvasResize = (
 ) => {
   let resizeTimeout: number | null = null;
   let canvasInitialized = false;
+  let lastWidth = window.innerWidth;
 
   window.addEventListener("resize", () => {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    
     if (resizeTimeout) {
       clearTimeout(resizeTimeout);
     }
