@@ -386,6 +386,8 @@ export function MellengerFooterAnimation(containerId: string) {
 
   // Engine
   const engine = Engine.create({
+    positionIterations: 10,
+    velocityIterations: 8,
     timing: {
       timeScale: 1,
     },
@@ -408,7 +410,7 @@ export function MellengerFooterAnimation(containerId: string) {
     throw new Error("Container div not found");
   }
 
-  const canvasWidth = window.innerWidth;
+  const canvasWidth = document.documentElement.clientWidth;
   const canvasHeight = div.offsetHeight;
 
   const render = Render.create({
@@ -423,51 +425,15 @@ export function MellengerFooterAnimation(containerId: string) {
     } as IRendererOptions,
   });
 
-  const topWall = Bodies.rectangle(
-    canvasWidth / 2,
-    canvasHeight,
-    canvasWidth * 2,
-    2,
-    {
-      isStatic: true,
-      render: {
-        strokeStyle: "white",
-      },
-    }
-  );
-  const bottomWall = Bodies.rectangle(
-    canvasWidth / 2,
-    canvasHeight,
-    canvasWidth * 2,
-    2,
-    {
-      isStatic: true,
-      render: {
-        fillStyle: "white",
-        strokeStyle: "white",
-      },
-    }
-  );
-  const leftWall = Bodies.rectangle(0, canvasHeight / 2, 2, canvasHeight * 2, {
-    isStatic: true,
-    render: {
-      fillStyle: "white",
-      strokeStyle: "white",
-    },
-  });
-  const rightWall = Bodies.rectangle(
-    canvasWidth,
-    canvasHeight / 2,
-    2,
-    canvasHeight * 2,
-    {
-      isStatic: true,
-      render: {
-        fillStyle: "white",
-        strokeStyle: "white",
-      },
-    }
-  );
+  // Walls: thick and placed just outside the edges, so fast throws can't pass through them.
+  // The top wall sits well above the buttons' starting positions (they start up to 450px
+  // above the footer and drop in when you reach the bottom of the page).
+  const wall = 1000;
+  const wallOptions = { isStatic: true, render: { visible: false } };
+  const topWall = Bodies.rectangle(canvasWidth / 2, -800 - wall / 2, canvasWidth + wall * 2, wall, wallOptions);
+  const bottomWall = Bodies.rectangle(canvasWidth / 2, canvasHeight + wall / 2, canvasWidth + wall * 2, wall, wallOptions);
+  const leftWall = Bodies.rectangle(-wall / 2, canvasHeight / 2 - 400, wall, canvasHeight + 2000, wallOptions);
+  const rightWall = Bodies.rectangle(canvasWidth + wall / 2, canvasHeight / 2 - 400, wall, canvasHeight + 2000, wallOptions);
   Composite.add(engine.world, [topWall, bottomWall, leftWall, rightWall]);
 
   //Logo
@@ -584,14 +550,19 @@ export function MellengerFooterAnimation(containerId: string) {
     const colour = colours[colourName];
 
     const body = Bodies.rectangle(x, y, width, height, {
-      density: 10,
-      restitution: 0.1,
-      friction: 5,
-      frictionAir: 0.02,
-      render: {
-        fillStyle: colour,
-      },
-    });
+    density: 10,
+    restitution: 0.1,
+    friction: 0.4,
+    frictionStatic: 0.6,
+    frictionAir: 0.02,
+    slop: 0.2,
+    chamfer: { radius: 1.5 },
+    render: {
+      fillStyle: colour,
+    },
+  });
+    
+    (body as any).url = link;
 
     if (scale != 1) {
       Body.scale(body, scale, scale);
@@ -849,18 +820,6 @@ export function MellengerFooterAnimation(containerId: string) {
     },
     {
       image:
-        "https://mellenger-interactive.github.io/footer-animation/images/danika.webp",
-    },
-    {
-      image:
-        "https://mellenger-interactive.github.io/footer-animation/images/dawn.webp",
-    },
-    {
-      image:
-        "https://mellenger-interactive.github.io/footer-animation/images/doug.webp",
-    },
-    {
-      image:
         "https://mellenger-interactive.github.io/footer-animation/images/francois.webp",
     },
     {
@@ -869,15 +828,7 @@ export function MellengerFooterAnimation(containerId: string) {
     },
     {
       image:
-        "https://mellenger-interactive.github.io/footer-animation/images/muneeba.webp",
-    },
-    {
-      image:
         "https://mellenger-interactive.github.io/footer-animation/images/philippe.webp",
-    },
-    {
-      image:
-        "https://mellenger-interactive.github.io/footer-animation/images/scott.webp",
     },
   ];
 
@@ -934,11 +885,31 @@ export function MellengerFooterAnimation(containerId: string) {
     return staffBox;
   };
   //Mouse
+  // Safety net: if a button still ends up past an edge, put it back inside
+  // Safety net: only rescue a button whose centre has actually gone past an edge
+  Events.on(engine, "afterUpdate", () => {
+    Composite.allBodies(engine.world).forEach((b) => {
+      if (b.isStatic || b === mouseConstraint.body) return;
+      const outLeft = b.position.x < 0;
+      const outRight = b.position.x > canvasWidth;
+      const outBottom = b.position.y > canvasHeight;
+      if (outLeft || outRight || outBottom) {
+        const halfW = (b.bounds.max.x - b.bounds.min.x) / 2;
+        const halfH = (b.bounds.max.y - b.bounds.min.y) / 2;
+        Body.setPosition(b, {
+          x: Math.min(Math.max(b.position.x, halfW), canvasWidth - halfW),
+          y: Math.min(b.position.y, canvasHeight - halfH),
+        });
+        Body.setVelocity(b, { x: 0, y: 0 });
+      }
+    });
+  });
   const mouse = Mouse.create(render.canvas);
   const mouseConstraint = MouseConstraint.create(engine, {
     mouse: mouse,
     constraint: {
-      stiffness: 0.2,
+      stiffness: 0.08,
+      damping: 0.1,
       render: {
         visible: false,
       },
@@ -980,26 +951,44 @@ export function MellengerFooterAnimation(containerId: string) {
       }
     });
   }
+  let press: { x: number; y: number; time: number; body: Matter.Body | null } | null = null;
 
-  Events.on(mouseConstraint, "mousedown", function (event) {
-    const mouseConstraint = event.source;
-    const bodies = engine.world.bodies;
-    if (mouseConstraint.body) {
-      for (let i = bodies.length - 1; i >= 0; i--) {
-        const body: any = bodies[i];
-        if (
-          Matter.Bounds.contains(body.bounds, mouseConstraint.mouse.position)
-        ) {
-          const bodyUrl = typeof body.url ? body.url : null;
-          // Hyperlinking feature
-          if (bodyUrl) {
-            window.location.href = bodyUrl;
-          }
-          break;
-        }
-      }
+  const linkBodyAt = (pos: Vector) => {
+    const hits = Matter.Query.point(Composite.allBodies(engine.world), pos);
+    for (let i = 0; i < hits.length; i++) {
+    if ((hits[i] as any).url) return hits[i];
+  }
+  return null;
+  };
+
+  Events.on(mouseConstraint, "mousedown", (event: any) => {
+    const pos = event.mouse.position;
+    press = { x: pos.x, y: pos.y, time: performance.now(), body: linkBodyAt(pos) };
+  });
+
+  Events.on(mouseConstraint, "mouseup", (event: any) => {
+    if (!press) return;
+    const pos = event.mouse.position;
+    const dx = pos.x - press.x, dy = pos.y - press.y;
+    const moved = Math.sqrt(dx * dx + dy * dy);
+    const held = performance.now() - press.time;
+    const body: any = press.body;
+    press = null;
+    // a quick tap that barely moved = a click; anything else was a drag
+    if (body && moved < 6 && held < 300 && linkBodyAt(pos) === body) {
+    window.location.href = body.url;
     }
   });
+  
+  // Always let go of a dragged button, wherever the pointer is released
+  const releaseDrag = () => {
+    (mouseConstraint.mouse as any).button = -1;
+  };
+  window.addEventListener("mouseup", releaseDrag);
+  window.addEventListener("touchend", releaseDrag, { passive: true });
+  window.addEventListener("touchcancel", releaseDrag, { passive: true });
+  window.addEventListener("blur", releaseDrag);
+  render.canvas.addEventListener("mouseleave", releaseDrag);
 
   window.addEventListener(
     "scroll",
@@ -1014,6 +1003,31 @@ export function MellengerFooterAnimation(containerId: string) {
     },
     { passive: true }
   );
+
+  // Let go of a button as soon as the pointer moves onto the Mellenger letters,
+  // so it can't be forced into them
+  Events.on(engine, "beforeUpdate", () => {
+    if (!mouseConstraint.body) return;
+    const overLetters = Matter.Query.point([logoOutline], mouseConstraint.mouse.position).length > 0;
+    if (overLetters) {
+      (mouseConstraint.mouse as any).button = -1;
+    }
+  });
+
+  // While a button is held, stop it rotating so it can't pivot on a corner
+  let heldBody: Matter.Body | null = null;
+  let heldInertia = 0;
+  Events.on(mouseConstraint, "startdrag", (event: any) => {
+    heldBody = event.body;
+    if (!heldBody) return;
+    heldInertia = heldBody.inertia;
+    Body.setAngularVelocity(heldBody, 0);
+    Body.setInertia(heldBody, Infinity);
+  });
+  Events.on(mouseConstraint, "enddrag", () => {
+    if (heldBody) Body.setInertia(heldBody, heldInertia);
+    heldBody = null;
+  });
 
   const canvas = document.querySelector("#footer-wrap canvas");
   const handleClick = (event: MouseEvent | TouchEvent) => {
@@ -1037,18 +1051,9 @@ export function MellengerFooterAnimation(containerId: string) {
         };
       }
     }
-    const bodies: Matter.Body[] = Composite.allBodies(engine.world);
-    let clickedBody: Matter.Body | undefined;
+    const tappedOctoboi = Matter.Query.point([initialBox], mousePosition).length > 0;
 
-    for (let i = 0; i < bodies.length; i++) {
-      const body = bodies[i];
-      if (Matter.Bounds.contains(body.bounds, mousePosition)) {
-        clickedBody = body;
-        break;
-      }
-    }
-
-    if (clickedBody === initialBox && currentStaffIndex <= staff.length) {
+    if (tappedOctoboi && currentStaffIndex <= staff.length) {
       generateStaffBox(initialBox.position.x, initialBox.position.y);
     }
   };
@@ -1057,9 +1062,33 @@ export function MellengerFooterAnimation(containerId: string) {
     handleClick(event as MouseEvent)
   );
 
+  // Phones: only a quick, still tap on Octoboi adds a photo, not the end of a drag
+  let tapStart: { x: number; y: number; time: number } | null = null;
+
+  canvas?.addEventListener(
+    "touchstart",
+    (event) => {
+      const e = event as TouchEvent;
+      const t = e.touches[0];
+      tapStart = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, time: performance.now() } : null;
+    },
+    { passive: true }
+  );
+
   canvas?.addEventListener(
     "touchend",
-    (event) => handleClick(event as TouchEvent),
+    (event) => {
+      const e = event as TouchEvent;
+      if (!tapStart) return;
+      const t = e.changedTouches[0];
+      const tdx = t.clientX - tapStart.x, tdy = t.clientY - tapStart.y;
+      const moved = Math.sqrt(tdx * tdx + tdy * tdy);
+      const held = performance.now() - tapStart.time;
+      tapStart = null;
+      if (moved < 10 && held < 300) {
+        handleClick(e);
+      }
+    },
     { passive: true }
   );
 
